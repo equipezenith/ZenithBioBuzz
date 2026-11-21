@@ -8,20 +8,20 @@ public class kPtuner extends OpMode {
     // Declarar o objeto sem o instanciar imediatamente
     private funcoes robo;
 
-    public double kV = 0.000165;
+    public double kV = 0.000176;
 
-    public double kS = 0.302;
-    public double kP = 0.11514;
+    public double kS = 0.447;
+    public double kP = 0.0465;
 
 
-    public double goalRPM = 2000;
+    public double goalRPM = 1950;
     double[] increments = {0.000001, 0.00001, 0.0001, 0.001, 0.01};
     int incrementIdx = 2;
 
     @Override
     public void init() {
         // Instanciar o robo dentro do init(), onde hardwareMap e telemetry já não são null
-        robo = new funcoes(hardwareMap, telemetry);
+        robo = new funcoes(hardwareMap, telemetry, chassi.Alianca.AZUL);
     }
 
     @Override
@@ -43,15 +43,15 @@ public class kPtuner extends OpMode {
         }
 
         double feedForward = (kV * goalRPM) + kS;
-        double error = goalRPM - (robo.motor_shoP.getVelocity() * 60) / 28;
+        double error = goalRPM - (robo.motor_shoN.getVelocity() * 60) / 28;
         double feedBack = error * kP;
-        robo.motor_shoP.setPower(feedForward + feedBack);
+        robo.motor_shoN.setPower(feedForward + feedBack);
         robo.motor_tra.setPower(1);
 
         telemetry.addData("Step Atual", "%.6f", currentStep);
         telemetry.addData("kP", "%.6f", kP);
         telemetry.addData("error", error);
-        telemetry.addData("RPM Atual", (robo.motor_shoP.getVelocity() * 60) / 28);
+        telemetry.addData("RPM Atual", (robo.motor_shoN.getVelocity() * 60) / 28);
         telemetry.update();
     }
 }

@@ -15,7 +15,7 @@ public class Kstuner extends OpMode {
     @Override
     public void init() {
         // Instanciar o robo dentro do init(), onde hardwareMap e telemetry já não são null
-        robo = new funcoes(hardwareMap, telemetry);
+        robo = new funcoes(hardwareMap, telemetry, chassi.Alianca.AZUL);
     }
 
     @Override
@@ -32,7 +32,9 @@ public class Kstuner extends OpMode {
         if (gamepad1.dpadUpWasPressed()) { kS += currentStep; }
         if (gamepad1.dpadDownWasPressed()) { kS -= currentStep; }
 
-        robo.motor_shoP.setPower(kS);
+        robo.motor_shoN.setPower(kS);
+
+
 
         telemetry.addData("Step Atual", "%.6f", currentStep);
         telemetry.addData("kS", "%.6f", kS);

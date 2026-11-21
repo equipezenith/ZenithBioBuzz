@@ -44,7 +44,7 @@ public class Sistema_visao {
     public static int TAG_CAM_HEIGHT = 480;
     public static int TAG_DECIMATION = 2;
 
-    public static int EXPOSURE_MS = 6;
+    public static int EXPOSURE_MS = 15;
     public static int GAIN = 250;
 
     private ColorDetectorProcessor colorProcessor;
@@ -168,9 +168,9 @@ public class Sistema_visao {
     static class ColorDetectorProcessor implements VisionProcessor {
 
         private DetectedColor detectedColor = DetectedColor.NONE;
-        private Rect roi = new Rect(280, 200, 80, 80);
+        private Rect roi = new Rect(320, 0, 320, 480);   // x, y, largura, altura
 
-        public static int minThreshold = 1000;
+        public static int minThreshold = 45000;
 
         public int redPixels = 0;
         public int bluePixels = 0;
@@ -180,8 +180,8 @@ public class Sistema_visao {
         private Scalar lowerYellow = new Scalar(15, 100, 100);
         private Scalar upperYellow = new Scalar(30, 255, 255);
 
-        private Scalar lowerBlue = new Scalar(100, 100, 100);
-        private Scalar upperBlue = new Scalar(130, 255, 255);
+        private Scalar lowerBlue = new Scalar(95, 60, 40);
+        private Scalar upperBlue = new Scalar(140, 255, 255);
 
         private Scalar lowerRed1 = new Scalar(0, 100, 100);
         private Scalar upperRed1 = new Scalar(10, 255, 255);
@@ -232,8 +232,16 @@ public class Sistema_visao {
         }
 
         @Override
-        public void onDrawFrame(Canvas canvas, int onscreenWidth, int onscreenHeight, float scaleBilinear, float scaleCanvas, Object userContext) {}
-
+        public void onDrawFrame(Canvas canvas, int onscreenWidth, int onscreenHeight,
+                                float scaleBilinear, float scaleCanvas, Object userContext) {
+            android.graphics.Paint p = new android.graphics.Paint();
+            p.setColor(android.graphics.Color.GREEN);
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setStrokeWidth(4);
+            canvas.drawRect(roi.x * scaleBilinear, roi.y * scaleBilinear,
+                    (roi.x + roi.width) * scaleBilinear,
+                    (roi.y + roi.height) * scaleBilinear, p);
+        }
         public DetectedColor getDetectedColor() {
             return detectedColor;
         }
