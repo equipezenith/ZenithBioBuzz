@@ -32,7 +32,7 @@ public class Kstuner extends OpMode {
         if (gamepad1.dpadUpWasPressed()) { kS += currentStep; }
         if (gamepad1.dpadDownWasPressed()) { kS -= currentStep; }
 
-        robo.motor_shoN.setPower(kS);
+        robo.motor_shoP.setPower(kS);
 
 
 

@@ -10,6 +10,7 @@ import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.commands.Commands.lazy;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
@@ -28,15 +29,16 @@ public class AutonomoWarmA extends LinearOpMode {
     private final PoseFactory poseFactory = PoseFactory.degrees();
     ;
     private final Pose start1325 = poseFactory.of(61.5, 132.5, 270);
-    private final Pose point1 = poseFactory.of(9, 122.5, 360);
+    private final Pose point1 = poseFactory.of(9, 122.5, 0);
     private final Pose point1Control1 = poseFactory.of(53.5, 117, 0);
 
 
     // Autonomous routine
     public Command autoRoutine() {
         return sequential(
-                autoShot().until(() -> getRuntime() >= 20),   // roda a ação; para sozinha aos 20 s
+                autoShot().until(() -> getRuntime() >= 25),   // roda a ação; para sozinha aos 20 s
                 instant(() -> robo.pararShooters()),
+                instant(() -> robo.motor_in.setPower(0)),
                 follow(follower, path1())
         );
     }
@@ -78,9 +80,17 @@ public class AutonomoWarmA extends LinearOpMode {
         return  infinite(() -> {
             if (robo.tagVisivel(39)) {
                 robo.shooters(false, true, telemetry);
+                robo.intake(false, false);
             } else {
                 robo.pararShooters();
+                robo.motor_in.setPower(0);
             }
+        });
+    }
+    private Command atirarPor(double segundos) {
+        return lazy(() -> {
+            double fim = getRuntime() + segundos;
+            return autoShot().until(() -> getRuntime() >= fim);
         });
     }
 }

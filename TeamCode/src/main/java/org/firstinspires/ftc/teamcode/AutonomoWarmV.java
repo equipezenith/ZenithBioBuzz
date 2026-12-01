@@ -26,17 +26,40 @@ public class AutonomoWarmV extends LinearOpMode {
 
     funcoes robo;
     private final PoseFactory poseFactory = PoseFactory.degrees();
-    ;
-    private final Pose start1325 = poseFactory.of(61.5, 132.5, 270);
-    private final Pose point1 = poseFactory.of(9, 122.5, 360);
-    private final Pose point1Control1 = poseFactory.of(53.5, 117, 0);
+
+    private final Pose start1325 = poseFactory.of(61, 132, 270);
+    private final Pose point1 = poseFactory.of(47.0732, 128.078, 90);
+    private final Pose point1Control1 = poseFactory.of(61.7734, 103.6558, 0);
+    private final Pose point2 = poseFactory.of(46.9921, 121.2256, 89.3222);
+    private final Pose point3Start = poseFactory.of(46.9921, 121.2256, 280);
+    private final Pose point3 = poseFactory.of(46.9644, 121.1561, 280);
+    private final Pose point4Start = poseFactory.of(46.9644, 121.1561, 270);
+    private final Pose point4 = poseFactory.of(9, 120.4283, 0);
+    private final Pose point4Control1 = poseFactory.of(48.6031, 117.9417, 0);
+
+    public Path path1() {
+        return Paths.curve(start1325, point1Control1, point1).linear(start1325, point1);
+    }
+
+    public Path path2() {
+        return Paths.line(point1, point2).reverseTangent();
+    }
+
+    public Path path3() {
+        return Paths.line(point3Start, point3).linear(point3Start, point3);
+    }
+
+    public Path path4() {
+        return Paths.curve(point4Start, point4Control1, point4).linear(point4Start, point4);
+    }
 
 
     // Autonomous routine
     public Command autoRoutine() {
         return sequential(
-                autoShot().until(() -> getRuntime() >= 20),   // roda a ação; para sozinha aos 20 s
+                autoShot().until(() -> getRuntime() >= 25),   // roda a ação; para sozinha aos 20 s
                 instant(() -> robo.pararShooters()),
+                instant(() -> robo.motor_in.setPower(0)),
                 follow(follower, path1())
         );
     }
@@ -70,16 +93,15 @@ public class AutonomoWarmV extends LinearOpMode {
         }
     }
 
-    public Path path1() {
-        return Paths.curve(start1325, point1Control1, point1).linear(start1325, point1);
-    }
 
     private Command autoShot(){
         return  infinite(() -> {
             if (robo.tagVisivel(31)) {
                 robo.shooters(false, true, telemetry);
+                robo.motor_in.setPower(1);
             } else {
                 robo.pararShooters();
+                robo.motor_in.setPower(0);
             }
         });
     }

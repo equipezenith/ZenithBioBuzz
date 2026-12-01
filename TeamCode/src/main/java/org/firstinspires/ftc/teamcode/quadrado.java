@@ -19,12 +19,15 @@ public class quadrado extends OpMode {
     @Override
     public void loop() {
         robo.atualizarServoPorCor(robo.novoCiclo);
+        robo.motor_in.setPower(1
+        );
         if (gamepad1.right_bumper) {
             robo.novoCiclo = true;
         }
         telemetry.addData("Azul", robo.vision_cor.getBluePixels());
         telemetry.addData("Vermelho", robo.vision_cor.getRedPixels());
         telemetry.addData("Amarelo", robo.vision_cor.getYellowPixels());
+        telemetry.addData("Estado", robo.getEstadoAtual());
         telemetry.addData("Cor", robo.vision_cor.getDetectedColor());
         telemetry.update();
     }

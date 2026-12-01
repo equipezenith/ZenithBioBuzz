@@ -17,22 +17,33 @@ public class funcoes extends chassi {
     // Máquina de estados do Indexer
     public enum Estado { ARMADO, SEGURANDO, TRAVADO }
     private Estado estado = Estado.ARMADO;
+    private boolean forcadoP = false;
+    private boolean forcadoN = false;
+    private boolean nAtivoAtual = false;   // guarda o nAtivo do último shooters()
     private boolean shooterNPronto = false;
-    private boolean shooterPPronto = false;
+    public boolean shooterPPronto = false;
+    private boolean shooterNOvershoot = false;   // true = passou do limite e está esperando voltar
+    private boolean shooterPOvershoot = false;
+
+
+    private static final double OVERSHOOT_MARGEM_RPM = 25;   // limite acima da meta
+    private static final double PRONTO_ENTRA_RPM = 10;       // fica pronto a partir de meta - isso
+
+
 
     public boolean liberar_indexer = false;
 
     public boolean novoCiclo = true;
+    private boolean atirando = false;
+    private boolean atirandoAntes = false;
+    private boolean intakeAuto = false;
     private Servo servoAtivo = null;
     private final ElapsedTime holdTimer = new ElapsedTime();
-    private static final double TEMPO_MINIMO_SEG = 1.5;
+    private static final double TEMPO_MINIMO_SEG = 1.0;
 
     // Configuração das posições dos servos
-    public static final double POS_NECTAR_ABERTO = 0.0;
-    public static final double POS_POLEN_ABERTO  = 0.0;
-    public static final double POS_FECHADO       = 0.0; // Posição fechada (0.0)
-
-    private double posAbertoAtual = POS_FECHADO; // Posição do ciclo ativo
+    private static final double POS_INDEXER_FECHADO = 1.0;
+    private static final double POS_INDEXER_ABERTO  = 0.0;
 
     // Sistema de Visão
     public Sistema_visao vision_cor = new Sistema_visao();
@@ -51,7 +62,7 @@ public class funcoes extends chassi {
     public Telemetry telemetry;
 
     public funcoes(HardwareMap hardwareMap, Telemetry telemetry, Alianca alianca) {
-        super(hardwareMap, new Pose(9, 122.5, Math.toRadians(0)), alianca);
+        super(hardwareMap, new Pose(9, 122.5, 0), alianca);
         this.telemetry = telemetry;
 
         motor_shoP = hardwareMap.get(DcMotorEx.class, "motorShoP");
@@ -64,9 +75,9 @@ public class funcoes extends chassi {
         motor_in = hardwareMap.get(DcMotorEx.class, "motorIn");
 
         indexerP = hardwareMap.get(Servo.class, "indexerP");
-        indexerP.setPosition(1.0);
+        indexerP.setPosition(POS_INDEXER_FECHADO);
         indexerN = hardwareMap.get(Servo.class, "indexerN");
-        indexerN.setPosition(1.0);
+        indexerN.setPosition(POS_INDEXER_FECHADO);
         inFlower = hardwareMap.get(Servo.class, "intakeFlower");
 
         // Inicialização da visão com ID de tela padrão (0)
@@ -74,12 +85,14 @@ public class funcoes extends chassi {
     }
 
     public void intake(Gamepad g1, Gamepad g2) {
-        boolean puxar   = g1.left_bumper  || g2.left_bumper;
-        boolean expelir = g1.right_bumper || g2.right_bumper;
+        intake(g1.left_bumper || g2.left_bumper, g1.right_bumper || g2.right_bumper);
+    }
 
+    public void intake(boolean puxar, boolean expelir) {
         double power = 0;
-        if (puxar)  power = -1;
-        else if (expelir) power = 1;
+        if (puxar)  power = 1;
+        else if (expelir) power = -1;
+        else if (intakeAuto) power = -1;
 
         motor_in.setPower(power);
         in_state = puxar && !expelir;
@@ -94,27 +107,45 @@ public class funcoes extends chassi {
     }
 
 
+
+
     private void controlN(Telemetry telemetry) {
-        double kS = 0.447, kV = 0.000176, kP = 0.0465;
-        double goalRPM = 1890;
+        double kS = 0.447, kV = 0.000176, kP = 0.00465;
+        double goalRPM = 1887;
         double goalTicks = (goalRPM * 28) / 60;
-        double velocidade = motor_shoN.getVelocity();
-        double rpmAtual = (motor_shoN.getVelocity() * 60) / 28;
+        double rpmLimiteMax = goalRPM + 30;
+
+        double velocidade = motor_shoN.getVelocity();      // ticks/s
+        double rpmAtual = (velocidade * 60) / 28;
+
         double power = kS + kV * goalRPM + kP * (goalRPM - rpmAtual);
         motor_shoN.setPower(Range.clip(power, 0, 1));
 
+        // --- Proteção contra overshoot ---
+        if (rpmAtual > rpmLimiteMax) {
+            shooterNOvershoot = true;                      // passou de meta + 7: bloqueia
+        } else if (rpmAtual <= goalRPM) {
+            shooterNOvershoot = false;                     // voltou ao normal: libera
+        }
 
-        if (velocidade >= goalTicks - 5) shooterNPronto = true;
-        else if (velocidade < goalTicks - 20) shooterNPronto = false;
+        if (shooterNOvershoot) {
+            shooterNPronto = false;                        // não atira enquanto estiver em overshoot
+        } else if (rpmAtual >= goalRPM - PRONTO_ENTRA_RPM) {
+            shooterNPronto = true;
+        } else if (rpmAtual < goalRPM - 40) {
+            shooterNPronto = false;
+        }
 
         telemetry.addData("RPM N", rpmAtual);
+        telemetry.addData("Overshoot N?", shooterNOvershoot);
         telemetry.addData("N pronto?", shooterNPronto);
     }
 
     private void controlP(Telemetry telemetry) {
-        double kS = 0.262, kV = 0.000227, kP = 0.0052;
-        double goalRPM = 1700;
+        double kV = 0.000198, kS = 0.131, kP = 0.0052;
+        double goalRPM = 1670;
         double goalTicks = (goalRPM * 28) / 60;
+        double rpmLimiteMax = goalRPM + OVERSHOOT_MARGEM_RPM;
 
         double velocidade = motor_shoP.getVelocity();      // ticks/s
         double rpmAtual = (velocidade * 60) / 28;
@@ -123,18 +154,39 @@ public class funcoes extends chassi {
         double feedBack = (goalRPM - rpmAtual) * kP;
         motor_shoP.setPower(Range.clip(feedBack + feedForward, 0, 1));
 
-        // Histerese: shooterPPronto é um campo da classe, então persiste entre os loops
-        if (velocidade >= goalTicks - 9.5) {
-            shooterPPronto = true;                 // chegou na meta (margem pequena)
-        } else if (velocidade < goalTicks - 30) {
-            shooterPPronto = false;                // caiu demais: volta a exigir a meta cheia
+        // --- Proteção contra overshoot ---
+        if (rpmAtual > rpmLimiteMax) {
+            shooterPOvershoot = true;                      // passou de meta + 7: bloqueia
+        } else if (rpmAtual <= goalRPM) {
+            shooterPOvershoot = false;                     // voltou ao normal: libera
+        }
+
+        if (shooterPOvershoot) {
+            shooterPPronto = false;                        // não atira enquanto estiver em overshoot
+        } else if (rpmAtual >= goalRPM - 10) {
+            shooterPPronto = true;                         // chegou perto da meta
+        } else if (rpmAtual < goalRPM - 30) {
+            shooterPPronto = false;                        // caiu demais: volta a exigir a meta cheia
         }
 
         telemetry.addData("RPM P", rpmAtual);
+        telemetry.addData("Overshoot P?", shooterPOvershoot);
         telemetry.addData("P pronto?", shooterPPronto);
     }
 
+    private void fecharEResetarIndexers() {
+        indexerP.setPosition(POS_INDEXER_FECHADO);
+        indexerN.setPosition(POS_INDEXER_FECHADO);
+        servoAtivo = null;
+        estado = Estado.ARMADO;
+        novoCiclo = true;
+        liberar_indexer = false;
+    }
+
     public void shooters(boolean nAtivo, boolean pAtivo, Telemetry telemetry) {
+        nAtivoAtual = nAtivo;
+        atirando = nAtivo || pAtivo;
+
         if (nAtivo) controlN(telemetry);
         else {
             motor_shoN.setPower(0);
@@ -148,25 +200,22 @@ public class funcoes extends chassi {
         }
 
         // Transfer só liga quando os shooters ativos estão prontos
-        boolean liberar = (nAtivo || pAtivo)
+        boolean liberar = atirando
                 && (!nAtivo || shooterNPronto)
                 && (!pAtivo || shooterPPronto);
-        motor_tra.setPower(liberar ? 1 : 0);
+        motor_tra.setPower(liberar ? 0.7 : 0);
+        intakeAuto = liberar;
 
         // Indexers:
-        if (pAtivo && !nAtivo) {
+        if (atirando) {
             liberar_indexer = true;
-            indexerP.setPosition(0);
-            indexerN.setPosition(1);
-        } else if (nAtivo){
-            liberar_indexer = true;
-            indexerP.setPosition(0);
-            indexerN.setPosition(0);
-        }else {
-            liberar_indexer = false;
-            indexerP.setPosition(1);
-            indexerN.setPosition(1);
+            indexerP.setPosition(POS_INDEXER_ABERTO);
+            indexerN.setPosition(nAtivo ? POS_INDEXER_ABERTO : POS_INDEXER_FECHADO);
+        } else if (atirandoAntes) {
+            fecharEResetarIndexers();
         }
+
+        atirandoAntes = atirando;
     }
 
     public void pararShooters() {
@@ -175,9 +224,28 @@ public class funcoes extends chassi {
         motor_tra.setPower(0);
         shooterNPronto = false;
         shooterPPronto = false;
+        atirando = false;
+        atirandoAntes = false;
+        intakeAuto = false;
+        fecharEResetarIndexers();
+    }
+
+    public static double REVERSO_POWER = 0.6;
+
+    /** Gira intake, shooters e transfer no reverso. Chamar no lugar de shooters() e intake(). */
+    public void reverterMotores() {
+        motor_in.setPower(-REVERSO_POWER);
+        motor_shoP.setPower(-REVERSO_POWER);
+        motor_shoN.setPower(-REVERSO_POWER);
+        motor_tra.setPower(-REVERSO_POWER);
+        shooterNPronto = false;
+        shooterPPronto = false;
+        intakeAuto = false;
     }
 
     public void atualizarServoPorCor(boolean ativo) {
+        if (atirando) return;
+
         Sistema_visao.DetectedColor cor = vision_cor.getDetectedColor();
         boolean nectarDetectado = (cor == Sistema_visao.DetectedColor.BLUE || cor == Sistema_visao.DetectedColor.RED);
         boolean polenDetectado = (cor == Sistema_visao.DetectedColor.YELLOW);
@@ -188,15 +256,8 @@ public class funcoes extends chassi {
                     novoCiclo = false;
 
                     // Seleciona o servo e a amplitude de abertura desejada
-                    if (nectarDetectado) {
-                        servoAtivo = indexerN;
-                        posAbertoAtual = POS_NECTAR_ABERTO; // 1.0
-                    } else {
-                        servoAtivo = indexerP;
-                        posAbertoAtual = 1;
-                    }
-
-                    servoAtivo.setPosition(posAbertoAtual);
+                    servoAtivo = nectarDetectado ? indexerN : indexerP;
+                    servoAtivo.setPosition(POS_INDEXER_ABERTO);
                     holdTimer.reset();
                     estado = Estado.SEGURANDO;
                 }
@@ -205,7 +266,7 @@ public class funcoes extends chassi {
             case SEGURANDO:
                 if (holdTimer.seconds() >= TEMPO_MINIMO_SEG) {
                     if (servoAtivo != null) {
-                        servoAtivo.setPosition(POS_FECHADO); // Retorna a 0.0
+                        servoAtivo.setPosition(POS_INDEXER_FECHADO);
                         servoAtivo = null;
                     }
                     estado = Estado.TRAVADO;
@@ -213,11 +274,36 @@ public class funcoes extends chassi {
                 break;
 
             case TRAVADO:
-                // Re-arma quando o elemento sai do campo de visão da câmera
                 if (novoCiclo) {
                     estado = Estado.ARMADO;
                 }
                 break;
+        }
+    }
+
+    public void indexersManual(boolean botaoP, boolean botaoN) {
+        // O automático quer esse servo aberto agora?
+        boolean autoP = atirando
+                || (estado == Estado.SEGURANDO && servoAtivo == indexerP);
+        boolean autoN = (atirando && nAtivoAtual)
+                || (estado == Estado.SEGURANDO && servoAtivo == indexerN);
+
+        // Indexer P
+        if (botaoP) {
+            indexerP.setPosition(POS_INDEXER_ABERTO);
+            forcadoP = true;
+        } else if (forcadoP) {
+            forcadoP = false;
+            if (!autoP) indexerP.setPosition(POS_INDEXER_FECHADO);
+        }
+
+        // Indexer N
+        if (botaoN) {
+            indexerN.setPosition(POS_INDEXER_ABERTO);
+            forcadoN = true;
+        } else if (forcadoN) {
+            forcadoN = false;
+            if (!autoN) indexerN.setPosition(POS_INDEXER_FECHADO);
         }
     }
 

@@ -14,15 +14,23 @@ public class OpModeAzul extends OpMode {
 
     @Override
     public void loop() {
-        robo.Movimentacao(gamepad1);
+        boolean atirando = gamepad2.right_trigger >= 0.5 || gamepad2.left_trigger >= 0.5;
+        if (atirando) {
+            robo.mirarNaTag(gamepad1);   // qualquer gatilho liga a mira
+        } else {
+            robo.atualizar(gamepad1);
+        }
         robo.telemetria(telemetry);
-        robo.definirAlvo(gamepad2);
         robo.atualizarServoPorCor(robo.novoCiclo);
+        robo.indexersManual(gamepad2.dpad_down, gamepad2.dpad_up);
         robo.intakeFlower(gamepad2);
-        robo.shooters(gamepad2.left_trigger >= 0.5, gamepad2.right_trigger >= 0.5, telemetry);
-        robo.intake(gamepad1, gamepad2);
-        telemetry.addData("bateria V", hardwareMap.voltageSensor.iterator().next().getVoltage());
-        telemetry.update();
+        if (gamepad2.b) {
+            robo.reverterMotores();
+        } else {
+            robo.shooters(gamepad2.left_trigger >= 0.5, gamepad2.right_trigger >= 0.5, telemetry);
+            robo.intake(gamepad1, gamepad2);
+        }
+
     }
 
     @Override
