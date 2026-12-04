@@ -1,11 +1,11 @@
 package org.firstinspires.ftc.teamcode;
 
 import static com.pedropathing.ivy.Scheduler.schedule;
+import static com.pedropathing.ivy.commands.Commands.conditional;
 import static com.pedropathing.ivy.commands.Commands.infinite;
 import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.lazy;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
-import static com.pedropathing.ivy.groups.Groups.parallel;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
@@ -16,6 +16,7 @@ import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+import com.pedropathing.paths.interpolator.Interpolator;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
@@ -24,8 +25,14 @@ public class Autonomo1A extends LinearOpMode {
 
     // ===================== TEMPOS (CALIBRE NO ROBÔ) =====================
     private static final double TEMPO_TIRO = 6;          // tempo médio ATIRANDO (só conta com a tag visível)
-    private static final double LIMITE_TIRO = 12;        // trava: se a tag nunca aparecer, segue mesmo assim
+    private static final double LIMITE_TIRO = 12;        // tempo máximo do tiro, contado a partir de ver a tag
+    private static final double ESPERA_TAG_1 = 15;       // 1º tiro: sem ver a tag por esse tempo, faz os paths 4 e 5
+    private static final double ESPERA_TAG_2 = 12;       // 2º tiro: sem ver a tag por esse tempo, estaciona
+    private static final double ESPERA_TAG_3 = 5;        // tiro depois do path 4: sem ver a tag por esse tempo, faz o path 5
     private static final int TAG_ID = 39;
+    private static final int TAG_ID_PATH4 = 43;          // tag do tiro entre os paths 4 e 5
+    private static final double TOLERANCIA_TAG = 0.5;     // segue atirando se a tag sumir por menos que isso (s)
+    private static final double ESVAZIAR_SEG = 1;         // no fim do tiro, liga tudo por esse tempo para esvaziar o robô
 
     // ===================== OBJETOS =====================
     private Follower follower;
@@ -34,19 +41,36 @@ public class Autonomo1A extends LinearOpMode {
     // Estado do tiro (o lazy zera a cada início de tiro)
     private double tempoAtirando = 0;
     private double ultimoT = 0;
+    private double ultimaTag = -10;                        // última vez que viu a tag
+    private double primeiraTag = -1;                      // quando viu a tag neste tiro (-1 = ainda não viu)
+    private int piscadas = 0;                             // vezes que a tag sumiu durante o tiro
+    private boolean intakeLiberado = false;               // vira true quando vê a tag pela primeira vez
+    private boolean emTiro = false;
+    private boolean rotinaTerminou = false;               // true no fim da rotina: desliga o intake
+    private double fimEsvaziar = -1;                      // -1 = ainda não está esvaziando
 
     // ===================== POSES =====================
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
     private final Pose start = poseFactory.of(80, 9, 90);
-    private final Pose path1 = poseFactory.of(94.9229, 13.1465, 270);
+    private final Pose path1 = poseFactory.of(94.9229, 12, 270);
     private final Pose path1Control1 = poseFactory.of(97.2419, 51.9914, 0);
-    private final Pose point2Start = poseFactory.of(94.9229, 13.1465, 270);
+    private final Pose point2Start = poseFactory.of(94.9229, 12, 270);
     private final Pose point2 = poseFactory.of(80, 9, 90);
     private final Pose point2Control1 = poseFactory.of(96.8648, 52.3097, 0);
     private final Pose point3Start = poseFactory.of(80, 9, 90);
     private final Pose point3 = poseFactory.of(131.2823, 23.9021, 0);
     private final Pose point3Control1 = poseFactory.of(84.2571, 36.1885, 0);
+
+    private final Pose path4 = poseFactory.of(83.7104, 126.4028, -90);
+    private final Pose path4Segment1Start = poseFactory.of(83.7104, 126.4028, 90);
+    private final Pose path4Segment1End = poseFactory.of(83.7104, 126.4028, 90);
+    private final Pose path4Segment2Start = poseFactory.of(83.7104, 126.4028, 90);
+    private final Pose path4Segment2End = poseFactory.of(83.7104, 126.4028, 270);
+    private final Pose path5Start = poseFactory.of(83.7104, 126.4028, 0);
+    private final Pose path5 = poseFactory.of(131.2823, 23.9021, 0);
+    private final Pose path5Control1 = poseFactory.of(141.5, 141.5, 0);
+    private final Pose path5Control2 = poseFactory.of(77.9372, 6.7326, 0);
 
     // ===================== PATHS =====================
     public Path path1() {
@@ -60,65 +84,98 @@ public class Autonomo1A extends LinearOpMode {
     public Path path3() {
         return Paths.curve(point3Start, point3Control1, point3).linear(point3Start, point3);
     }
+    public Path path4() {
+        return Paths.line(start, path4).heading(Interpolator.piecewise().until(0.6488, Interpolator.linear(path4Segment1Start, path4Segment1End)).until(1, Interpolator.linear(path4Segment2Start, path4Segment2End)));
+    }
+
+    public Path path5() {
+        return Paths.curve(path5Start, path5Control1, path5Control2, path5).linear(path5Start, path5);
+    }
 
     // ===================== ROTINA =====================
     public Command autoRoutine() {
         return sequential(
-                instant(() -> robo.inFlower.setPosition(1)),
+                instant(() -> robo.inFlower1.setPosition(0)),
+                instant(() -> robo.inFlower2.setPosition(1)),
                 // 1) Primeiro tiro: espera a tag e atira até acumular TEMPO_TIRO de tiro de verdade
-                atirarAteTerminar(TEMPO_TIRO, LIMITE_TIRO),
+                atirarAteTerminar(TAG_ID, TEMPO_TIRO, LIMITE_TIRO, ESPERA_TAG_1),
                 pararTudo(),
 
-                // 2) Path 1, já com o intake ligado
-                parallel(
-                        follow(follower, path1()),
-                        instant(() -> robo.motor_in.setPower(-1))
-                ),
-
-                // 3) Fica parado mais 3 s com o intake ligado
-                waitMs(3000),
-                instant(() -> robo.motor_in.setPower(0)),
-
-                // 4) Path 2: volta para a posição de tiro
-                follow(follower, path2()),
-
-                // 5) Segundo tiro
-                atirarAteTerminar(TEMPO_TIRO, LIMITE_TIRO),
-                pararTudo(),
-
-                // 6) Park
-                follow(follower, path3())
+                conditional(
+                        () -> primeiraTag >= 0,
+                        // viu a tag: coleta, volta, atira de novo e estaciona
+                        sequential(
+                                follow(follower, path1()),
+                                waitMs(3000),
+                                follow(follower, path2()),
+                                atirarAteTerminar(TAG_ID, TEMPO_TIRO, LIMITE_TIRO, ESPERA_TAG_2),
+                                pararTudo(),
+                                follow(follower, path3())
+                        ),
+                        // não viu a tag em ESPERA_TAG_1
+                        sequential(
+                                follow(follower, path4()),
+                                atirarAteTerminar(TAG_ID_PATH4, TEMPO_TIRO, LIMITE_TIRO, ESPERA_TAG_3),
+                                pararTudo(),
+                                // levanta o intake flower antes do path 5
+                                instant(() -> robo.inFlower1.setPosition(1)),
+                                instant(() -> robo.inFlower2.setPosition(0)),
+                                follow(follower, path5())
+                        )
+                )
+                ,
+                instant(() -> rotinaTerminou = true)
         );
     }
 
 
-    private Command atirarAteTerminar(double duracaoTiro, double limiteTotal) {
+    private Command atirarAteTerminar(int tagId, double duracaoTiro, double limiteTiro, double esperaTag) {
         return lazy(() -> {
             tempoAtirando = 0;
             ultimoT = getRuntime();
-            double fimMax = getRuntime() + limiteTotal;
+            ultimaTag = -10;
+            primeiraTag = -1;
+            piscadas = 0;
+            emTiro = true;
+            fimEsvaziar = -1;
+            double fimEspera = getRuntime() + esperaTag;
 
             return infinite(() -> {
                 double agora = getRuntime();
                 double dt = agora - ultimoT;
                 ultimoT = agora;
 
-                if (robo.tagVisivel(TAG_ID)) {
+                boolean vendo = robo.tagVisivel(tagId);
+                if (vendo) {
+                    if (primeiraTag < 0) primeiraTag = agora;
+                    if (ultimaTag > 0 && ultimaTag < agora - dt - 1e-6) piscadas++;
+                    ultimaTag = agora;
                     tempoAtirando += dt;
+                }
+                // último segundo do tiro (só se já viu a tag): esvazia, mesmo se a tag sumir
+                boolean acabando = primeiraTag >= 0
+                        && (tempoAtirando >= duracaoTiro - ESVAZIAR_SEG
+                        || agora - primeiraTag >= limiteTiro - ESVAZIAR_SEG);
+                if (fimEsvaziar < 0 && acabando) {
+                    fimEsvaziar = agora + ESVAZIAR_SEG;
+                }
+                robo.esvaziar = fimEsvaziar > 0;
+
+                if (robo.esvaziar || agora - ultimaTag < TOLERANCIA_TAG) {
                     robo.shooters(false, true, telemetry);
-                    robo.motor_in.setPower(-1);
                 } else {
                     robo.pararShooters();
-                    robo.motor_in.setPower(0);
                 }
-            }).until(() -> tempoAtirando >= duracaoTiro || getRuntime() >= fimMax);
+            }).until(() -> primeiraTag < 0
+                    ? getRuntime() >= fimEspera
+                    : fimEsvaziar > 0 && getRuntime() >= fimEsvaziar);
         });
     }
 
     private Command pararTudo() {
         return instant(() -> {
             robo.pararShooters();
-            robo.motor_in.setPower(0);
+            emTiro = false;
         });
     }
 
@@ -139,11 +196,18 @@ public class Autonomo1A extends LinearOpMode {
             follower.update();
             Scheduler.execute();
 
+            // intake: liga ao ver a tag e fica ligado; durante o tiro, só com o shooter pronto
+            if (robo.tagVisivel(TAG_ID, TAG_ID_PATH4)) intakeLiberado = true;
+            boolean intakeLigado = (intakeLiberado || emTiro) && !rotinaTerminou;
+            robo.motor_in.setPower(intakeLigado ? -1 : 0);
+
             telemetry.addData("x", follower.pose().x());
             telemetry.addData("y", follower.pose().y());
             telemetry.addData("heading", Math.toDegrees(follower.pose().heading()));
             telemetry.addData("modo", follower.mode());
             telemetry.addData("tempoAtirando (s)", tempoAtirando);
+            telemetry.addData("Tag piscou", piscadas);
+            telemetry.addData("Bateria V", hardwareMap.voltageSensor.iterator().next().getVoltage());
             telemetry.update();
         }
 

@@ -23,6 +23,7 @@ public class OpModeAzul extends OpMode {
         robo.telemetria(telemetry);
         robo.atualizarServoPorCor(robo.novoCiclo);
         robo.indexersManual(gamepad2.dpad_down, gamepad2.dpad_up);
+        robo.servoFinalManual(gamepad2.x);
         robo.intakeFlower(gamepad2);
         if (gamepad2.b) {
             robo.reverterMotores();

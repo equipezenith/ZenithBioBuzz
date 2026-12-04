@@ -8,7 +8,7 @@ public class Kstuner extends OpMode {
     // Declarar o objeto sem o instanciar imediatamente
     private funcoes robo;
 
-    public double kS = 0.262;
+    public double kS = 0.208;
     double[] increments = {0.000001, 0.00001, 0.0001, 0.001, 0.01};
     int incrementIdx = 4;
 
@@ -32,13 +32,13 @@ public class Kstuner extends OpMode {
         if (gamepad1.dpadUpWasPressed()) { kS += currentStep; }
         if (gamepad1.dpadDownWasPressed()) { kS -= currentStep; }
 
-        robo.motor_shoP.setPower(kS);
+        robo.motor_shoN.setPower(kS);
 
 
 
         telemetry.addData("Step Atual", "%.6f", currentStep);
         telemetry.addData("kS", "%.6f", kS);
-        telemetry.addData("Velocidade Atual", robo.motor_shoP.getVelocity());
+        telemetry.addData("Velocidade Atual", robo.motor_shoN.getVelocity());
         telemetry.update();
     }
 }

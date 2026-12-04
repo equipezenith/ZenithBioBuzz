@@ -45,7 +45,7 @@ public class kPtuner extends OpMode {
         double feedForward = (kV * goalRPM) + kS;
         double error = goalRPM - (robo.motor_shoN.getVelocity() * 60) / 28;
         double feedBack = error * kP;
-        robo.motor_shoP.setPower(feedForward + feedBack);
+        robo.motor_shoN.setPower(feedForward + feedBack);
         robo.motor_tra.setPower(1);
 
         telemetry.addData("Step Atual", "%.6f", currentStep);
