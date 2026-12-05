@@ -56,6 +56,10 @@ public class funcoes extends chassi {
     private double tempoPronto = 0;
     private boolean velocidadeN = false;
     private boolean velocidadeP = false;
+    public static double P_KI = 0.0002;                  // ganho integral do shooter P (0 = desligado)
+    public static double P_I_MAX = 0.25;              // limite do termo integral, para não acumular demais
+    private double pIntegral = 0;
+    private final ElapsedTime integralTimer = new ElapsedTime();
     private final ElapsedTime loopTimer = new ElapsedTime();
     public boolean esvaziar = false;                  // true = liga tudo sem esperar o shooter ficar pronto
     private final ElapsedTime empurrarTimer = new ElapsedTime();
@@ -165,16 +169,24 @@ public class funcoes extends chassi {
         telemetry.addData("N pronto?", shooterNPronto);
     }
 
+    private void zerarIntegralP() {
+        pIntegral = 0;
+        integralTimer.reset();
+    }
+
     private void controlP(Telemetry telemetry) {
-        double kV = 0.000335, kS = 0.131, kP = 0.0052;
-        double goalRPM = 1670;
+        double kV = 0.000335, kS = 0.131, kP = 0.0070;
+        double goalRPM = 1690;
         double rpmLimiteMax = goalRPM + OVERSHOOT_MARGEM_RPM;
         double velocidade = motor_shoP.getVelocity();      // ticks/s
         double rpmAtual = (velocidade * 60) / 28;
 
         double feedForward = (kV * goalRPM) + kS;
         double feedBack = (goalRPM - rpmAtual) * kP;
-        motor_shoP.setPower(Range.clip(feedBack + feedForward, 0, 1));
+        double dt = Math.min(integralTimer.seconds(), 0.1);
+        integralTimer.reset();
+        pIntegral = Range.clip(pIntegral + (goalRPM - rpmAtual) * dt * P_KI, -P_I_MAX, P_I_MAX);
+        motor_shoP.setPower(Range.clip(feedBack + feedForward + pIntegral, 0, 1));
 
         // Proteção contra overshoot (lançar mais alto do que o hive)
         if (rpmAtual > rpmLimiteMax) {
@@ -185,10 +197,10 @@ public class funcoes extends chassi {
 
         if (shooterPOvershoot) {
             shooterPPronto = false;                        // não atira enquanto estiver em overshoot
-        } else if (rpmAtual >= goalRPM - 2) {
+        } else if (rpmAtual >= goalRPM - 20) {
             
             shooterPPronto = true;                         // chegou perto da meta, atira
-        } else if (rpmAtual < goalRPM - 28) {
+        } else if (rpmAtual < goalRPM - 60) {
             shooterPPronto = false;                        // caiu demais: volta a exigir a meta cheia
         }
 
@@ -196,6 +208,7 @@ public class funcoes extends chassi {
         telemetry.addData("RPM P", rpmAtual);
         telemetry.addData("Overshoot P?", shooterPOvershoot);
         telemetry.addData("P pronto?", shooterPPronto);
+        telemetry.addData("I P", pIntegral);
     }
 
     private void moverServoFinal() {
@@ -236,6 +249,7 @@ public class funcoes extends chassi {
         if (pAtivo) controlP(telemetry);
         else {
             motor_shoP.setPower(0);
+            zerarIntegralP();
             shooterPPronto = false;
         }
 
@@ -285,6 +299,7 @@ public class funcoes extends chassi {
     }
 
     public void pararShooters() {
+        zerarIntegralP();
         esvaziar = false;
         motor_shoN.setPower(0);
         motor_shoP.setPower(0);
