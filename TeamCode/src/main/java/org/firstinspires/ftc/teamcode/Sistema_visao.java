@@ -170,7 +170,7 @@ public class Sistema_visao {
         private DetectedColor detectedColor = DetectedColor.NONE;
         private Rect roi = new Rect(320, 0, 320, 480);   // x, y, largura, altura
 
-        public static int minThreshold = 20000;
+        public static int minThreshold = 30000;
 
         public int redPixels = 0;
         public int bluePixels = 0;

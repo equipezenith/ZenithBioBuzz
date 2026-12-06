@@ -16,11 +16,12 @@ import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+import com.pedropathing.paths.interpolator.Interpolator;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
-@Autonomous(name = "Autonomo2Azul", group = "Autonomous")
-public class Autonomo2A extends LinearOpMode {
+@Autonomous(name = "AutonomoAzulAtiraCompleto", group = "Autonomous")
+public class Autonomo2AzulCompleto extends LinearOpMode {
 
     // ===================== TEMPOS (CALIBRE NO ROBÔ) =====================
     private static final double TEMPO_TIRO = 6;          // tempo médio ATIRANDO (só conta com a tag visível)
@@ -48,34 +49,33 @@ public class Autonomo2A extends LinearOpMode {
     // ===================== POSES =====================
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(80.566, 132.2056, 270);
-    private final Pose path1 = poseFactory.of(111.4208, 132, 0);
-    private final Pose path1Control1 = poseFactory.of(104.6491, 115.4019, 0);
-    private final Pose point2Start = poseFactory.of(111.4208, 132, 0);
-    private final Pose point2 = poseFactory.of(132, 132.2839, 0);
-    private final Pose point3Start = poseFactory.of(132, 132.2839, 0);
-    private final Pose point3 = poseFactory.of(80.6, 132.2, 270);
-    private final Pose point3Control1 = poseFactory.of(107.3042, 107.0507, 0);
-    private final Pose point4Start = poseFactory.of(80.6, 132.2, 270);
-    private final Pose point4 = poseFactory.of(127.8389, 42.2319, 270);
+    private final Pose start1325 = poseFactory.of(80.3767, 132, 90);
+    private final Pose point1 = poseFactory.of(132.0941, 131.8117, 90);
+    private final Pose point1Control1 = poseFactory.of(133.5469, 84.4635, 0);
+    private final Pose point1Segment1Start = poseFactory.of(132.0941, 131.8117, 270);
+    private final Pose point1Segment1End = poseFactory.of(132.0941, 131.8117, 90);
+    private final Pose point1Segment2Start = poseFactory.of(132.0941, 131.8117, 90);
+    private final Pose point1Segment2End = poseFactory.of(132.0941, 131.8117, 90);
+    private final Pose point2Start = poseFactory.of(132.0941, 131.8117, 90);
+    private final Pose point2 = poseFactory.of(80.3767, 132, 270);
+    private final Pose point2Control1 = poseFactory.of(80.752, 105.2302, 0);
+
+    private final Pose point4Start = poseFactory.of(80.3767, 132, 270);
+    private final Pose point4 = poseFactory.of(127.84, 42.23, 270);
     private final Pose point4Control1 = poseFactory.of(124.2995, 82.8317, 0);
     private final Pose path5 = poseFactory.of(105.3285, 16.7403, 130);
     private final Pose path5Control1 = poseFactory.of(139.7156, 72.1233, 0);
-    private final Pose path6 = poseFactory.of(127.84, 42.23, 0);
+    private final Pose path6 = poseFactory.of(127.84, 42.23, 270);
 
 
 
     // ===================== PATHS =====================
     public Path path1() {
-        return Paths.curve(start, path1Control1, path1).linear(start, path1);
+        return Paths.curve(start1325, point1Control1, point1).heading(Interpolator.piecewise().until(0.5, Interpolator.linear(point1Segment1Start, point1Segment1End)).until(1, Interpolator.linear(point1Segment2Start, point1Segment2End)));
     }
 
     public Path path2() {
-        return Paths.line(point2Start, point2).linear(point2Start, point2);
-    }
-
-    public Path path3() {
-        return Paths.curve(point3Start, point3Control1, point3).linear(point3Start, point3);
+        return Paths.curve(point2Start, point2Control1, point2).linear(point2Start, point2);
     }
 
     public Path path4() {
@@ -83,7 +83,7 @@ public class Autonomo2A extends LinearOpMode {
     }
 
     public Path path5() {
-        return Paths.curve(start, path5Control1, path5).linear(start, path5);
+        return Paths.curve(start1325, path5Control1, path5).linear(start1325, path5);
     }
 
     public Path path6() {
@@ -101,14 +101,11 @@ public class Autonomo2A extends LinearOpMode {
 
                 // 2) Path 1
                 follow(follower, path1()),
+                waitMs(1000),
 
                 // 3) Segue o path 2
                 follow(follower, path2()),
-                waitMs(1000),
 
-
-                // 4) Path 3 (volta para a posição de tiro)
-                follow(follower, path3()),
                 pararTudo(),
 
                 // 5) Dá um instante para a câmera assentar e então confere a tag (decidido uma vez)
@@ -193,7 +190,7 @@ public class Autonomo2A extends LinearOpMode {
         robo = new funcoes(hardwareMap, telemetry, chassi.Alianca.AZUL);
         Scheduler.reset();
         follower = robo.follower();     // usa o follower do chassi (evita criar um segundo)
-        follower.setPose(start);
+        follower.setPose(start1325);
         follower.update();
 
         waitForStart();

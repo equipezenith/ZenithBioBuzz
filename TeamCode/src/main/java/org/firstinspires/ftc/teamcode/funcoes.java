@@ -51,6 +51,7 @@ public class funcoes extends chassi {
     public static double FAIXA_EMPURRAR_RPM = 60;     // conta o tempo a partir de meta - isso, mesmo em overshoot
     public static double EMPURRAR_SEG = 0.5;          // duração do empurrão
     private Servo servoFinal;
+    private boolean fecharNPorAmarelo = false;   // true = N fechado porque os 2 shooters estão ativos e viu amarelo
     private boolean empurrando = false;
     private boolean finalManual = false;
     private double tempoPronto = 0;
@@ -90,6 +91,7 @@ public class funcoes extends chassi {
         motor_shoP.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         motor_shoP.setDirection(DcMotorSimple.Direction.REVERSE);
         motor_shoN = hardwareMap.get(DcMotorEx.class, "motorShoN");
+        motor_shoN.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
         motor_tra = hardwareMap.get(DcMotorEx.class, "motorTra");
         motor_tra.setDirection(DcMotorSimple.Direction.FORWARD);
@@ -138,9 +140,9 @@ public class funcoes extends chassi {
 
 
     private void controlN(Telemetry telemetry) {
-        double kS = 0.208, kV = 0.000258, kP = 0.00265;
-        double goalRPM = 2058;
-        double rpmLimiteMax = goalRPM + 30;
+        double kS = 0.208, kV = 0.000265, kP = 0.00265;
+        double goalRPM = 2100;
+        double rpmLimiteMax = goalRPM + 50;
 
         double velocidade = motor_shoN.getVelocity();      // ticks/s
         double rpmAtual = (velocidade * 60) / 28;
@@ -159,7 +161,7 @@ public class funcoes extends chassi {
             shooterNPronto = false;                        // não atira enquanto estiver em overshoot
         } else if (rpmAtual >= goalRPM - PRONTO_ENTRA_RPM) {
             shooterNPronto = true;
-        } else if (rpmAtual < goalRPM - 50) {
+        } else if (rpmAtual < goalRPM - 20) {
             shooterNPronto = false;
         }
 
@@ -177,7 +179,6 @@ public class funcoes extends chassi {
     private void controlP(Telemetry telemetry) {
         double kV = 0.000335, kS = 0.131, kP = 0.0070;
         double goalRPM = 1690;
-        double rpmLimiteMax = goalRPM + OVERSHOOT_MARGEM_RPM;
         double velocidade = motor_shoP.getVelocity();      // ticks/s
         double rpmAtual = (velocidade * 60) / 28;
 
@@ -189,7 +190,7 @@ public class funcoes extends chassi {
         motor_shoP.setPower(Range.clip(feedBack + feedForward + pIntegral, 0, 1));
 
         // Proteção contra overshoot (lançar mais alto do que o hive)
-        if (rpmAtual > rpmLimiteMax) {
+        if (rpmAtual > 1810) {
             shooterPOvershoot = true;
         } else if (rpmAtual <= goalRPM) {
             shooterPOvershoot = false;                     // voltou ao normal: libera
@@ -289,10 +290,18 @@ public class funcoes extends chassi {
         // Indexers:
         if (atirando) {
             liberar_indexer = true;
+
+            // Com os dois shooters ativos, ver amarelo fecha o servo do néctar
+            boolean viuAmarelo = vision_cor.getDetectedColor() == Sistema_visao.DetectedColor.YELLOW;
+            fecharNPorAmarelo = nAtivo && pAtivo && viuAmarelo;
+
             indexerP.setPosition(POS_INDEXER_ABERTO);
-            indexerN.setPosition(nAtivo ? POS_INDEXER_N_ABERTO : POS_INDEXER_FECHADO);
-        } else if (atirandoAntes) {
-            fecharEResetarIndexers();
+            indexerN.setPosition(nAtivo && !fecharNPorAmarelo ? POS_INDEXER_N_ABERTO : POS_INDEXER_FECHADO);
+        } else {
+            fecharNPorAmarelo = false;
+            if (atirandoAntes) {
+                fecharEResetarIndexers();
+            }
         }
 
         atirandoAntes = atirando;
@@ -371,7 +380,7 @@ public class funcoes extends chassi {
         // O automático quer esse servo aberto agora?
         boolean autoP = atirando
                 || (estado == Estado.SEGURANDO && servoAtivo == indexerP);
-        boolean autoN = (atirando && nAtivoAtual)
+        boolean autoN = (atirando && nAtivoAtual && !fecharNPorAmarelo)
                 || (estado == Estado.SEGURANDO && servoAtivo == indexerN);
 
         // Indexer P
